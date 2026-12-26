@@ -1,0 +1,50 @@
+# Helvetia Core Banking API
+
+A fictional Swiss digital bank built as a portfolio project: CHF and EUR accounts
+with Swiss IBANs, atomic and idempotent transfers, and an immutable double-entry
+ledger — the way real core banking systems keep money correct.
+
+> **Disclaimer:** Helvetia Bank is fictional. This is a demo project: no real money,
+> no real payments, IBANs are generated for demonstration only.
+
+## Why this project
+
+Banks do not hire for themes, they hire for correctness. This project focuses on
+the problems financial software actually has to solve:
+
+- **Money is never a `double`** — amounts are `BigDecimal` wrapped in a `Money` type
+- **Transfers are atomic** — debit, credit and both ledger entries succeed together or not at all
+- **Retries are safe** — an idempotency key makes a double click harmless
+- **History is immutable** — the ledger is append-only; corrections are reversals, never edits
+- **Customers touch only their own accounts** — JWT authentication with role-based access
+
+## Tech stack
+
+- Java 21, Spring Boot, Spring Web, Spring Data JPA, Spring Security
+- PostgreSQL with Flyway migrations
+- JUnit 5, Mockito, Testcontainers
+- Docker and Docker Compose
+- GitHub Actions CI
+- Angular frontend (planned, phase 7)
+
+## Roadmap
+
+- [ ] Phase 0 — Foundations: repository, CI, Docker, Flyway
+- [ ] Phase 1 — Customers and accounts with Swiss IBAN (mod-97 check digits)
+- [ ] Phase 2 — Deposits, withdrawals, atomic transfers, double-entry ledger
+- [ ] Phase 3 — Idempotency and concurrency (parallel-transfer test)
+- [ ] Phase 4 — JWT security, CUSTOMER/ADMIN roles, ownership checks
+- [ ] Phase 5 — Online demo with seeded demo customers
+- [ ] Phase 6 — FX conversion, interest, standing orders, fraud rules
+- [ ] Phase 7 — Angular frontend
+- [ ] Phase 8 — Architecture diagram, design decisions (ADRs), integration tests
+
+## Design decisions
+
+Key decisions are documented in `docs/adr/` as the project grows, starting with
+why this is a modular monolith and not microservices.
+
+## Author
+
+Davide Pinna — Zürich, Switzerland.
+Java developer in the making, hospitality professional by background.
