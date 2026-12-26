@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: helvetia-db
+    environment:
+      POSTGRES_DB: helvetia
+      POSTGRES_USER: davide
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-helvetia_local}
+    ports:
+      - "5433:5432"
+    volumes:
+      - helvetia-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U davide -d helvetia"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  helvetia-db-data:
