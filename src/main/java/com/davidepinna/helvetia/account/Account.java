@@ -91,6 +91,18 @@ public class Account {
         this.closedAt = Instant.now();
     }
 
+    public void credit(BigDecimal amount) {
+        this.balance = this.balance.add(amount);
+    }
+
+    public void debit(BigDecimal amount) {
+        if (this.balance.compareTo(amount) < 0) {
+            throw new IllegalStateException("Insufficient funds");
+        }
+        this.balance = this.balance.subtract(amount);
+    }
+
+
     public boolean isActive() {
         return status == AccountStatus.ACTIVE;
     }
