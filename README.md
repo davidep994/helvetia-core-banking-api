@@ -32,7 +32,7 @@ the problems financial software actually has to solve:
 ## Roadmap
 
 - [x] Phase 0 — Foundations: repository, CI, Docker, Flyway
-- [ ] Phase 1 — Customers and accounts with Swiss IBAN (mod-97 check digits)
+- [x] Phase 1 — Customers and accounts with Swiss IBAN (mod-97 check digits)
 - [ ] Phase 2 — Deposits, withdrawals, atomic transfers, double-entry ledger
 - [ ] Phase 3 — Idempotency and concurrency (parallel-transfer test)
 - [ ] Phase 4 — JWT security, CUSTOMER/ADMIN roles, ownership checks
