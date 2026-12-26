@@ -1,5 +1,7 @@
 # Helvetia Core Banking API
 
+[![CI](https://github.com/davidep994/helvetia-core-banking-api/actions/workflows/ci.yml/badge.svg)](https://github.com/davidep994/helvetia-core-banking-api/actions/workflows/ci.yml)
+
 A fictional Swiss digital bank built as a portfolio project: CHF and EUR accounts
 with Swiss IBANs, atomic and idempotent transfers, and an immutable double-entry
 ledger — the way real core banking systems keep money correct.
@@ -29,7 +31,7 @@ the problems financial software actually has to solve:
 
 ## Roadmap
 
-- [ ] Phase 0 — Foundations: repository, CI, Docker, Flyway
+- [x] Phase 0 — Foundations: repository, CI, Docker, Flyway
 - [ ] Phase 1 — Customers and accounts with Swiss IBAN (mod-97 check digits)
 - [ ] Phase 2 — Deposits, withdrawals, atomic transfers, double-entry ledger
 - [ ] Phase 3 — Idempotency and concurrency (parallel-transfer test)
