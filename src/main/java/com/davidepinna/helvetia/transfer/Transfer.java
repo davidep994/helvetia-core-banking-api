@@ -94,6 +94,12 @@ public class Transfer {
                 destination.getCurrency(), description, idempotencyKey);
     }
 
+    public static Transfer interest(Account destination, BigDecimal amount, String description,
+                                    String idempotencyKey) {
+        return new Transfer(TransferType.INTEREST, null, destination, amount,
+                destination.getCurrency(), description, idempotencyKey);
+    }
+
     public static Transfer withdrawal(Account source, BigDecimal amount, String description,
                                       String idempotencyKey) {
         return new Transfer(TransferType.WITHDRAWAL, source, null, amount,

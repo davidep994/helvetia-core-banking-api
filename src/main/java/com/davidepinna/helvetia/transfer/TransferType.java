@@ -4,5 +4,6 @@ public enum TransferType {
     DEPOSIT,
     WITHDRAWAL,
     TRANSFER,
-    FX_TRANSFER
+    FX_TRANSFER,
+    INTEREST
 }

@@ -19,4 +19,6 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT a FROM Account a WHERE a.iban = :iban")
     Optional<Account> findByIbanForUpdate(@Param("iban") String iban);
+
+    List<Account> findByTypeAndStatusNotOrderByIdAsc(AccountType type, AccountStatus status);
 }
