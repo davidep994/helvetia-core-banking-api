@@ -36,7 +36,7 @@ public class StatementController {
         return transferService.reconciliation(iban);
     }
 
-    @GetMapping(value = "/api/accounts/{iban}/statement.csv", produces = "text/csv")
+    @GetMapping(value = "/{iban}/statement.csv", produces = "text/csv")
     public ResponseEntity<String> statementCsv(@PathVariable String iban) {
         String csv = transferService.statementCsv(iban);
         return ResponseEntity.ok()
