@@ -4,6 +4,8 @@
 
 ## Live demo
 
+- **Web app:** https://helvetia-digital-banking.onrender.com
+
 The API is deployed and publicly reachable:
 
 - **API:** https://helvetia-core-banking-api.onrender.com
@@ -54,7 +56,7 @@ the problems financial software actually has to solve:
 - JUnit 5, Mockito, integration and concurrency tests against real PostgreSQL
 - Docker and Docker Compose
 - GitHub Actions CI
-- Angular frontend (planned, phase 7)
+- Angular frontend with JWT session handling
 
 ## Roadmap
 
@@ -65,7 +67,7 @@ the problems financial software actually has to solve:
 - [x] Phase 4 — JWT security, CUSTOMER/ADMIN roles, ownership checks
 - [x] Phase 5 — Online demo with seeded demo customers
 - [x] Phase 6 — FX conversion, interest, standing orders, fraud rules
-- [ ] Phase 7 — Angular frontend
+- [x] Phase 7 — Angular frontend
 - [ ] Phase 8 — Architecture diagram, design decisions (ADRs), integration tests
 
 ## Design decisions
