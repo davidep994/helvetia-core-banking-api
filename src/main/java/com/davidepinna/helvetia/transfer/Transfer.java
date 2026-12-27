@@ -54,6 +54,15 @@ public class Transfer {
     @Column(nullable = false, length = 3)
     private Currency currency;
 
+    @Column(precision = 19, scale = 2)
+    private BigDecimal convertedAmount;
+
+    @Column(precision = 19, scale = 8)
+    private BigDecimal exchangeRate;
+
+    @Column(precision = 19, scale = 2)
+    private BigDecimal feeAmount;
+
     @Column(length = 140)
     private String description;
 
@@ -65,7 +74,8 @@ public class Transfer {
     }
 
     private Transfer(TransferType type, Account sourceAccount, Account destinationAccount,
-                     BigDecimal amount, Currency currency, String description, String idempotencyKey) {
+                     BigDecimal amount, Currency currency, String description,
+                     String idempotencyKey) {
         this.reference = UUID.randomUUID().toString();
         this.idempotencyKey = idempotencyKey;
         this.type = type;
@@ -94,6 +104,18 @@ public class Transfer {
                                     String description, String idempotencyKey) {
         return new Transfer(TransferType.TRANSFER, source, destination, amount,
                 source.getCurrency(), description, idempotencyKey);
+    }
+
+    public static Transfer fxTransfer(Account source, Account destination, BigDecimal amount,
+                                      BigDecimal convertedAmount, BigDecimal exchangeRate,
+                                      BigDecimal feeAmount, String description,
+                                      String idempotencyKey) {
+        Transfer transfer = new Transfer(TransferType.FX_TRANSFER, source, destination, amount,
+                source.getCurrency(), description, idempotencyKey);
+        transfer.convertedAmount = convertedAmount;
+        transfer.exchangeRate = exchangeRate;
+        transfer.feeAmount = feeAmount;
+        return transfer;
     }
 
     public Long getId() {
@@ -130,6 +152,18 @@ public class Transfer {
 
     public Currency getCurrency() {
         return currency;
+    }
+
+    public BigDecimal getConvertedAmount() {
+        return convertedAmount;
+    }
+
+    public BigDecimal getExchangeRate() {
+        return exchangeRate;
+    }
+
+    public BigDecimal getFeeAmount() {
+        return feeAmount;
     }
 
     public String getDescription() {

@@ -5,6 +5,8 @@ import com.davidepinna.helvetia.account.AccountRepository;
 import com.davidepinna.helvetia.account.AccountStatus;
 import com.davidepinna.helvetia.auth.CurrentCustomer;
 import com.davidepinna.helvetia.common.ApiException;
+import com.davidepinna.helvetia.fx.ExchangeRateRepository;
+import com.davidepinna.helvetia.fx.FxConversionRequest;
 import com.davidepinna.helvetia.ledger.LedgerEntry;
 import com.davidepinna.helvetia.ledger.LedgerEntryRepository;
 import com.davidepinna.helvetia.ledger.ReconciliationResponse;
@@ -33,17 +35,19 @@ public class TransferService {
     private final LedgerEntryRepository ledgerEntryRepository;
     private final JdbcTemplate jdbcTemplate;
     private final CurrentCustomer currentCustomer;
+    private final ExchangeRateRepository exchangeRateRepository;
 
     public TransferService(AccountRepository accountRepository,
                            TransferRepository transferRepository,
                            LedgerEntryRepository ledgerEntryRepository,
                            JdbcTemplate jdbcTemplate,
-                           CurrentCustomer currentCustomer) {
+                           CurrentCustomer currentCustomer, ExchangeRateRepository exchangeRateRepository) {
         this.accountRepository = accountRepository;
         this.transferRepository = transferRepository;
         this.ledgerEntryRepository = ledgerEntryRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.currentCustomer = currentCustomer;
+        this.exchangeRateRepository = exchangeRateRepository;
     }
 
     @Transactional
@@ -111,9 +115,6 @@ public class TransferService {
             return replay.get();
         }
 
-        // Lock both accounts in IBAN order, whichever direction the money
-        // flows. A fixed global order makes deadlocks impossible: two
-        // opposite transfers queue on the same first account.
         String sourceIban = normalizeIban(request.sourceIban());
         String destinationIban = normalizeIban(request.destinationIban());
         Account first = loadAccountForUpdate(
@@ -145,6 +146,78 @@ public class TransferService {
                 LedgerEntry.debit(source, transfer, amount, source.getBalance()));
         ledgerEntryRepository.save(
                 LedgerEntry.credit(destination, transfer, amount, destination.getBalance()));
+        return TransferResult.created(TransferResponse.from(transfer));
+    }
+
+    @Transactional
+    public TransferResult convert(FxConversionRequest request, String idempotencyKey) {
+        String key = requireKey(idempotencyKey);
+        lockKey(key);
+        BigDecimal amount = normalize(request.amount());
+        String description = normalizeDescription(request.description());
+
+        Optional<TransferResult> replay = replayIfPresent(key, TransferType.FX_TRANSFER,
+                normalizeIban(request.sourceIban()), normalizeIban(request.destinationIban()),
+                amount, description);
+        if (replay.isPresent()) {
+            return replay.get();
+        }
+
+        String sourceIban = normalizeIban(request.sourceIban());
+        String destinationIban = normalizeIban(request.destinationIban());
+        Account first = loadAccountForUpdate(
+                sourceIban.compareTo(destinationIban) <= 0 ? sourceIban : destinationIban);
+        Account second = loadAccountForUpdate(
+                sourceIban.compareTo(destinationIban) <= 0 ? destinationIban : sourceIban);
+        Account source = first.getIban().equals(sourceIban) ? first : second;
+        Account destination = first.getIban().equals(destinationIban) ? first : second;
+
+        currentCustomer.requireOwner(source);
+        if (source.getId().equals(destination.getId())) {
+            throw ApiException.badRequest("SAME_ACCOUNT_TRANSFER",
+                    "Source and destination accounts must be different");
+        }
+        requireCanSend(source);
+        requireCanReceive(destination);
+        if (source.getCurrency() == destination.getCurrency()) {
+            throw ApiException.badRequest("SAME_CURRENCY",
+                    "Accounts have the same currency; use a regular transfer instead");
+        }
+
+        BigDecimal rate = exchangeRateRepository
+                .findByBaseCurrencyAndQuoteCurrency(
+                        source.getCurrency(), destination.getCurrency())
+                .map(rateEntity -> rateEntity.getRate())
+                .orElseThrow(() -> ApiException.conflict("FX_RATE_NOT_AVAILABLE",
+                        "No exchange rate for " + source.getCurrency()
+                                + " to " + destination.getCurrency()));
+
+        BigDecimal fee = amount.multiply(new BigDecimal("0.005"))
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalDebit = amount.add(fee);
+        BigDecimal converted = amount.multiply(rate)
+                .setScale(2, RoundingMode.HALF_UP);
+
+        requireFunds(source, totalDebit);
+        requireWithinDailyLimit(source, totalDebit);
+
+        source.debit(amount);
+        BigDecimal balanceAfterAmount = source.getBalance();
+        if (fee.signum() > 0) {
+            source.debit(fee);
+        }
+        destination.credit(converted);
+
+        Transfer transfer = transferRepository.save(Transfer.fxTransfer(
+                source, destination, amount, converted, rate, fee, description, key));
+        ledgerEntryRepository.save(
+                LedgerEntry.debit(source, transfer, amount, balanceAfterAmount));
+        if (fee.signum() > 0) {
+            ledgerEntryRepository.save(
+                    LedgerEntry.debit(source, transfer, fee, source.getBalance()));
+        }
+        ledgerEntryRepository.save(
+                LedgerEntry.credit(destination, transfer, converted, destination.getBalance()));
         return TransferResult.created(TransferResponse.from(transfer));
     }
 

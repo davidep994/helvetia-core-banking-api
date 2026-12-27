@@ -3,5 +3,6 @@ package com.davidepinna.helvetia.transfer;
 public enum TransferType {
     DEPOSIT,
     WITHDRAWAL,
-    TRANSFER
+    TRANSFER,
+    FX_TRANSFER
 }

@@ -17,6 +17,9 @@ import com.davidepinna.helvetia.customer.Customer;
 import com.davidepinna.helvetia.ledger.LedgerDirection;
 import com.davidepinna.helvetia.ledger.LedgerEntry;
 import com.davidepinna.helvetia.ledger.LedgerEntryRepository;
+import com.davidepinna.helvetia.fx.ExchangeRate;
+import com.davidepinna.helvetia.fx.ExchangeRateRepository;
+import com.davidepinna.helvetia.fx.FxConversionRequest;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.util.List;
@@ -53,6 +56,9 @@ class TransferServiceTest {
 
     @Mock
     private CurrentCustomer currentCustomer;
+
+    @Mock
+    private ExchangeRateRepository exchangeRateRepository;
 
     @InjectMocks
     private TransferService transferService;
@@ -239,6 +245,59 @@ class TransferServiceTest {
                 null))
                 .isInstanceOf(ApiException.class)
                 .extracting("code").isEqualTo("IDEMPOTENCY_KEY_REQUIRED");
+
+        verify(ledgerEntryRepository, never()).save(any());
+    }
+
+    @Test
+    void fxConversionAppliesRateAndFeeWithSeparateLedgerEntries() {
+        Account annaChf = account(1L, ANNA_IBAN, Currency.CHF, "3800.00");
+        Account annaEur = account(3L, "CH6699999458605924955", Currency.EUR, "800.00");
+        when(accountRepository.findByIbanForUpdate(ANNA_IBAN))
+                .thenReturn(Optional.of(annaChf));
+        when(accountRepository.findByIbanForUpdate(annaEur.getIban()))
+                .thenReturn(Optional.of(annaEur));
+        when(exchangeRateRepository.findByBaseCurrencyAndQuoteCurrency(
+                Currency.CHF, Currency.EUR))
+                .thenReturn(Optional.of(new ExchangeRate(
+                        Currency.CHF, Currency.EUR, new BigDecimal("0.94000000"))));
+        when(transferRepository.sumOutgoingBetween(any(), any(), any()))
+                .thenReturn(BigDecimal.ZERO);
+        when(transferRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        TransferResult result = transferService.convert(
+                new FxConversionRequest(ANNA_IBAN, annaEur.getIban(),
+                        new BigDecimal("1000.00"), "Holiday money"),
+                "key-fx-1");
+
+        assertThat(result.transfer().convertedAmount()).isEqualByComparingTo("940.00");
+        assertThat(result.transfer().feeAmount()).isEqualByComparingTo("5.00");
+        assertThat(annaChf.getBalance()).isEqualByComparingTo("2795.00");
+        assertThat(annaEur.getBalance()).isEqualByComparingTo("1740.00");
+
+        ArgumentCaptor<LedgerEntry> captor = ArgumentCaptor.forClass(LedgerEntry.class);
+        verify(ledgerEntryRepository, times(3)).save(captor.capture());
+        List<LedgerEntry> entries = captor.getAllValues();
+        assertThat(entries.get(0).getAmount()).isEqualByComparingTo("-1000.00");
+        assertThat(entries.get(1).getAmount()).isEqualByComparingTo("-5.00");
+        assertThat(entries.get(2).getAmount()).isEqualByComparingTo("940.00");
+    }
+
+    @Test
+    void fxConversionWithSameCurrencyIsRejected() {
+        Account anna = account(1L, ANNA_IBAN, Currency.CHF, "3800.00");
+        Account lukas = account(2L, LUKAS_IBAN, Currency.CHF, "1350.00");
+        when(accountRepository.findByIbanForUpdate(ANNA_IBAN))
+                .thenReturn(Optional.of(anna));
+        when(accountRepository.findByIbanForUpdate(LUKAS_IBAN))
+                .thenReturn(Optional.of(lukas));
+
+        assertThatThrownBy(() -> transferService.convert(
+                new FxConversionRequest(ANNA_IBAN, LUKAS_IBAN,
+                        new BigDecimal("100.00"), null),
+                "key-fx-2"))
+                .isInstanceOf(ApiException.class)
+                .extracting("code").isEqualTo("SAME_CURRENCY");
 
         verify(ledgerEntryRepository, never()).save(any());
     }
