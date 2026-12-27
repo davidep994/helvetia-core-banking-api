@@ -3,6 +3,7 @@ package com.davidepinna.helvetia.transfer;
 import com.davidepinna.helvetia.account.Account;
 import com.davidepinna.helvetia.account.AccountRepository;
 import com.davidepinna.helvetia.account.AccountStatus;
+import com.davidepinna.helvetia.auth.CurrentCustomer;
 import com.davidepinna.helvetia.common.ApiException;
 import com.davidepinna.helvetia.ledger.LedgerEntry;
 import com.davidepinna.helvetia.ledger.LedgerEntryRepository;
@@ -31,15 +32,18 @@ public class TransferService {
     private final TransferRepository transferRepository;
     private final LedgerEntryRepository ledgerEntryRepository;
     private final JdbcTemplate jdbcTemplate;
+    private final CurrentCustomer currentCustomer;
 
     public TransferService(AccountRepository accountRepository,
                            TransferRepository transferRepository,
                            LedgerEntryRepository ledgerEntryRepository,
-                           JdbcTemplate jdbcTemplate) {
+                           JdbcTemplate jdbcTemplate,
+                           CurrentCustomer currentCustomer) {
         this.accountRepository = accountRepository;
         this.transferRepository = transferRepository;
         this.ledgerEntryRepository = ledgerEntryRepository;
         this.jdbcTemplate = jdbcTemplate;
+        this.currentCustomer = currentCustomer;
     }
 
     @Transactional
@@ -80,6 +84,7 @@ public class TransferService {
         }
 
         Account account = loadAccountForUpdate(request.iban());
+        currentCustomer.requireOwner(account);
         requireCanSend(account);
         requireFunds(account, amount);
         requireWithinDailyLimit(account, amount);
@@ -106,6 +111,9 @@ public class TransferService {
             return replay.get();
         }
 
+        // Lock both accounts in IBAN order, whichever direction the money
+        // flows. A fixed global order makes deadlocks impossible: two
+        // opposite transfers queue on the same first account.
         String sourceIban = normalizeIban(request.sourceIban());
         String destinationIban = normalizeIban(request.destinationIban());
         Account first = loadAccountForUpdate(
@@ -115,6 +123,7 @@ public class TransferService {
         Account source = first.getIban().equals(sourceIban) ? first : second;
         Account destination = first.getIban().equals(destinationIban) ? first : second;
 
+        currentCustomer.requireOwner(source);
         if (source.getId().equals(destination.getId())) {
             throw ApiException.badRequest("SAME_ACCOUNT_TRANSFER",
                     "Source and destination accounts must be different");
@@ -141,15 +150,22 @@ public class TransferService {
 
     @Transactional(readOnly = true)
     public TransferResponse getByReference(String reference) {
-        return transferRepository.findByReference(reference)
-                .map(TransferResponse::from)
+        Transfer transfer = transferRepository.findByReference(reference)
                 .orElseThrow(() -> ApiException.notFound("TRANSFER_NOT_FOUND",
                         "Transfer " + reference + " does not exist"));
+        boolean participant = isOwner(transfer.getSourceAccount())
+                || isOwner(transfer.getDestinationAccount());
+        if (!participant && !currentCustomer.isAdmin()) {
+            throw ApiException.forbidden("FORBIDDEN",
+                    "You can only view your own transfers");
+        }
+        return TransferResponse.from(transfer);
     }
 
     @Transactional(readOnly = true)
     public Page<StatementEntryResponse> statement(String iban, Pageable pageable) {
         Account account = loadAccount(iban);
+        currentCustomer.requireOwnerOrAdmin(account);
         return ledgerEntryRepository
                 .findByAccountIdOrderByCreatedAtDescIdDesc(account.getId(), pageable)
                 .map(StatementEntryResponse::from);
@@ -158,6 +174,7 @@ public class TransferService {
     @Transactional(readOnly = true)
     public ReconciliationResponse reconciliation(String iban) {
         Account account = loadAccount(iban);
+        currentCustomer.requireOwnerOrAdmin(account);
         BigDecimal ledgerBalance = ledgerEntryRepository
                 .sumAmountByAccountId(account.getId());
         BigDecimal difference = account.getBalance().subtract(ledgerBalance);
@@ -168,6 +185,11 @@ public class TransferService {
                 ledgerBalance,
                 difference,
                 difference.signum() == 0);
+    }
+
+    private boolean isOwner(Account account) {
+        return account != null
+                && account.getCustomer().getId().equals(currentCustomer.id());
     }
 
     private Optional<TransferResult> replayIfPresent(String key, TransferType type,
