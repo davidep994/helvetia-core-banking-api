@@ -1,0 +1,510 @@
+<div class="dashboard-page">
+  <header class="topbar">
+    <div class="brand">
+      <div class="cross" aria-hidden="true">+</div>
+      <div>
+        <strong>Helvetia</strong>
+        <span>Digital Banking</span>
+      </div>
+    </div>
+
+    <div class="user-area">
+      @if (customer) {
+        <div class="user-details">
+          <strong>{{ customer.firstName }} {{ customer.lastName }}</strong>
+          <span>{{ customer.email }}</span>
+        </div>
+      }
+
+      <button class="btn-ghost logout" type="button" (click)="logout()">
+        Sign out
+      </button>
+    </div>
+  </header>
+
+  <main class="content">
+    <section class="welcome">
+      <p class="eyebrow">Your money, clearly organised</p>
+      <h1>
+        Good day@if (customer) {, {{ customer.firstName }}}
+      </h1>
+      <p>
+        Accounts, payments and currency conversion in one secure place.
+      </p>
+    </section>
+
+    @if (error()) {
+      <div class="error-banner banner">{{ error() }}</div>
+    }
+
+    @if (success()) {
+      <div class="success-banner banner">{{ success() }}</div>
+    }
+
+    @if (loading()) {
+      <section class="card loading-card">
+        <div class="spinner"></div>
+        <p>Loading your accounts…</p>
+      </section>
+    } @else {
+      <section class="accounts-grid">
+        @for (account of accounts(); track account.id) {
+          <button
+            class="account-card"
+            type="button"
+            [class.selected]="selectedIban() === account.iban"
+            (click)="selectAccount(account.iban)"
+          >
+            <div class="account-card-header">
+              <span>{{ account.currency }} · {{ account.type }}</span>
+              <span
+                class="status"
+                [class.status-frozen]="account.status === 'FROZEN'"
+                [class.status-closed]="account.status === 'CLOSED'"
+              >
+                {{ account.status }}
+              </span>
+            </div>
+
+            <strong class="balance">
+              {{ formatMoney(account.balance, account.currency) }}
+            </strong>
+
+            <span class="iban">{{ account.formattedIban }}</span>
+
+            <span class="daily-limit">
+              Daily limit {{ formatMoney(account.dailyLimit, account.currency) }}
+            </span>
+          </button>
+        } @empty {
+          <section class="card empty-card">
+            <h2>No accounts yet</h2>
+            <p>This customer does not have an account.</p>
+          </section>
+        }
+      </section>
+
+      <section class="dashboard-grid">
+        <article class="card statement-card">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow">Account activity</p>
+              <h2>Recent movements</h2>
+
+              @if (selectedAccount(); as account) {
+                <p class="section-subtitle">
+                  {{ accountLabel(account) }}
+                </p>
+              }
+            </div>
+
+            <button
+              class="btn-ghost"
+              type="button"
+              (click)="downloadCsv()"
+              [disabled]="!selectedIban()"
+            >
+              Download CSV
+            </button>
+          </div>
+
+          <div class="entries">
+            @for (entry of entries(); track entry.id) {
+              <div class="entry">
+                <div
+                  class="entry-icon"
+                  [class.credit]="entry.direction === 'CREDIT'"
+                  [class.debit]="entry.direction === 'DEBIT'"
+                >
+                  {{ entry.direction === 'CREDIT' ? '↓' : '↑' }}
+                </div>
+
+                <div class="entry-details">
+                  <strong>
+                    {{ entry.description || transferTypeLabel(entry.transferType) }}
+                  </strong>
+                  <span>
+                    {{ transferTypeLabel(entry.transferType) }}
+                    · {{ formatDate(entry.createdAt) }}
+                  </span>
+                </div>
+
+                <div class="entry-amount">
+                  <strong
+                    [class.positive]="entry.direction === 'CREDIT'"
+                    [class.negative]="entry.direction === 'DEBIT'"
+                  >
+                    {{ entry.direction === 'CREDIT' ? '+' : '' }}
+                    @if (selectedAccount(); as account) {
+                      {{ formatMoney(entry.amount, account.currency) }}
+                    }
+                  </strong>
+
+                  @if (selectedAccount(); as account) {
+                    <span>
+                      Balance {{ formatMoney(entry.balanceAfter, account.currency) }}
+                    </span>
+                  }
+                </div>
+              </div>
+            } @empty {
+              <div class="empty-state">
+                <h3>No movements yet</h3>
+                <p>Transactions for this account will appear here.</p>
+              </div>
+            }
+          </div>
+        </article>
+
+        <aside class="card actions-card">
+          <div class="tabs" role="tablist">
+            <button
+              type="button"
+              [class.active]="activeTab() === 'transfer'"
+              (click)="setTab('transfer')"
+            >
+              Transfer
+            </button>
+
+            <button
+              type="button"
+              [class.active]="activeTab() === 'fx'"
+              (click)="setTab('fx')"
+            >
+              Convert
+            </button>
+
+            <button
+              type="button"
+              [class.active]="activeTab() === 'standing'"
+              (click)="setTab('standing')"
+            >
+              Standing orders
+            </button>
+          </div>
+
+          @if (activeTab() === 'transfer') {
+            <form class="action-form" (ngSubmit)="submitTransfer()">
+              <div>
+                <h2>Make a transfer</h2>
+                <p class="section-subtitle">
+                  Send money to another Helvetia account.
+                </p>
+              </div>
+
+              <div class="field">
+                <label for="transfer-source">From</label>
+                <select
+                  id="transfer-source"
+                  name="transferSource"
+                  [(ngModel)]="transferSourceIban"
+                  required
+                >
+                  @for (account of accounts(); track account.id) {
+                    <option [value]="account.iban">
+                      {{ accountLabel(account) }}
+                    </option>
+                  }
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="transfer-destination">Destination IBAN</label>
+                <input
+                  id="transfer-destination"
+                  name="transferDestination"
+                  type="text"
+                  placeholder="CH00 9999 9000 0000 0000 0"
+                  [(ngModel)]="transferDestinationIban"
+                  required
+                />
+              </div>
+
+              <div class="field">
+                <label for="transfer-amount">Amount</label>
+                <input
+                  id="transfer-amount"
+                  name="transferAmount"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  placeholder="0.00"
+                  [(ngModel)]="transferAmount"
+                  required
+                />
+              </div>
+
+              <div class="field">
+                <label for="transfer-description">Description</label>
+                <input
+                  id="transfer-description"
+                  name="transferDescription"
+                  type="text"
+                  maxlength="140"
+                  placeholder="Rent, invoice, gift…"
+                  [(ngModel)]="transferDescription"
+                />
+              </div>
+
+              <button
+                class="btn-primary submit"
+                type="submit"
+                [disabled]="actionLoading()"
+              >
+                {{ actionLoading() ? 'Sending…' : 'Send transfer' }}
+              </button>
+            </form>
+          }
+
+          @if (activeTab() === 'fx') {
+            <form class="action-form" (ngSubmit)="submitFx()">
+              <div>
+                <h2>Convert currency</h2>
+                <p class="section-subtitle">
+                  Transparent rate and a 0.5% conversion fee.
+                </p>
+              </div>
+
+              <div class="field">
+                <label for="fx-source">From</label>
+                <select
+                  id="fx-source"
+                  name="fxSource"
+                  [(ngModel)]="fxSourceIban"
+                  required
+                >
+                  @for (account of accounts(); track account.id) {
+                    <option [value]="account.iban">
+                      {{ accountLabel(account) }}
+                    </option>
+                  }
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="fx-destination">To</label>
+                <select
+                  id="fx-destination"
+                  name="fxDestination"
+                  [(ngModel)]="fxDestinationIban"
+                  required
+                >
+                  @for (account of accounts(); track account.id) {
+                    <option [value]="account.iban">
+                      {{ accountLabel(account) }}
+                    </option>
+                  }
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="fx-amount">Amount to convert</label>
+                <input
+                  id="fx-amount"
+                  name="fxAmount"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  placeholder="0.00"
+                  [(ngModel)]="fxAmount"
+                  required
+                />
+              </div>
+
+              <div class="fx-preview">
+                <div>
+                  <span>Exchange rate</span>
+                  <strong>
+                    @if (currentRate() !== null) {
+                      {{ currentRate() }}
+                    } @else {
+                      —
+                    }
+                  </strong>
+                </div>
+
+                <div>
+                  <span>Fee</span>
+                  <strong>
+                    @if (fxSourceAccount(); as source) {
+                      {{ formatMoney(fxFee(), source.currency) }}
+                    } @else {
+                      —
+                    }
+                  </strong>
+                </div>
+
+                <div class="fx-receive">
+                  <span>You receive</span>
+                  <strong>
+                    @if (fxDestinationAccount(); as destination) {
+                      {{ formatMoney(fxConvertedAmount(), destination.currency) }}
+                    } @else {
+                      —
+                    }
+                  </strong>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="fx-description">Description</label>
+                <input
+                  id="fx-description"
+                  name="fxDescription"
+                  type="text"
+                  maxlength="140"
+                  placeholder="Holiday money"
+                  [(ngModel)]="fxDescription"
+                />
+              </div>
+
+              <button
+                class="btn-primary submit"
+                type="submit"
+                [disabled]="actionLoading()"
+              >
+                {{ actionLoading() ? 'Converting…' : 'Convert now' }}
+              </button>
+            </form>
+          }
+
+          @if (activeTab() === 'standing') {
+            <form class="action-form" (ngSubmit)="createStandingOrder()">
+              <div>
+                <h2>Standing orders</h2>
+                <p class="section-subtitle">
+                  Automatic monthly payments, executed safely once.
+                </p>
+              </div>
+
+              <div class="field">
+                <label for="standing-source">From</label>
+                <select
+                  id="standing-source"
+                  name="standingSource"
+                  [(ngModel)]="standingSourceIban"
+                  required
+                >
+                  @for (account of accounts(); track account.id) {
+                    <option [value]="account.iban">
+                      {{ accountLabel(account) }}
+                    </option>
+                  }
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="standing-destination">Destination IBAN</label>
+                <input
+                  id="standing-destination"
+                  name="standingDestination"
+                  type="text"
+                  placeholder="CH00 9999 9000 0000 0000 0"
+                  [(ngModel)]="standingDestinationIban"
+                  required
+                />
+              </div>
+
+              <div class="two-columns">
+                <div class="field">
+                  <label for="standing-amount">Amount</label>
+                  <input
+                    id="standing-amount"
+                    name="standingAmount"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    placeholder="0.00"
+                    [(ngModel)]="standingAmount"
+                    required
+                  />
+                </div>
+
+                <div class="field">
+                  <label for="standing-day">Day</label>
+                  <input
+                    id="standing-day"
+                    name="standingDay"
+                    type="number"
+                    min="1"
+                    max="28"
+                    [(ngModel)]="standingDayOfMonth"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="standing-description">Description</label>
+                <input
+                  id="standing-description"
+                  name="standingDescription"
+                  type="text"
+                  maxlength="140"
+                  placeholder="Monthly rent"
+                  [(ngModel)]="standingDescription"
+                />
+              </div>
+
+              <button
+                class="btn-primary submit"
+                type="submit"
+                [disabled]="actionLoading()"
+              >
+                {{ actionLoading() ? 'Creating…' : 'Create standing order' }}
+              </button>
+            </form>
+
+            <div class="orders">
+              <h3>Your standing orders</h3>
+
+              @for (order of orders(); track order.id) {
+                <article class="order">
+                  <div class="order-main">
+                    <strong>
+                      {{ order.description || 'Standing order' }}
+                    </strong>
+                    <span>{{ order.destinationIban }}</span>
+                    <span>
+                      Next: {{ formatDateOnly(order.nextExecutionDate) }}
+                    </span>
+
+                    @if (order.lastFailureReason) {
+                      <span class="failure">
+                        Last attempt failed: {{ order.lastFailureReason }}
+                      </span>
+                    }
+                  </div>
+
+                  <div class="order-side">
+                    <strong>{{ order.amount }}</strong>
+                    <span>{{ order.status }}</span>
+
+                    @if (order.status === 'ACTIVE') {
+                      <button
+                        class="cancel-button"
+                        type="button"
+                        (click)="cancelStandingOrder(order)"
+                        [disabled]="actionLoading()"
+                      >
+                        Cancel
+                      </button>
+                    }
+                  </div>
+                </article>
+              } @empty {
+                <p class="empty-orders">
+                  No standing orders yet.
+                </p>
+              }
+            </div>
+          }
+        </aside>
+      </section>
+    }
+  </main>
+
+  <footer>
+    Helvetia Bank is fictional. Demo project — no real money or payments.
+  </footer>
+</div>

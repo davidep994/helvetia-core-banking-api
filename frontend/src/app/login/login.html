@@ -1,0 +1,57 @@
+<main class="login-page">
+  <section class="brand">
+    <div class="cross" aria-hidden="true">+</div>
+    <h1>Helvetia</h1>
+    <p class="tagline">Swiss digital banking, built on correctness.</p>
+    <ul class="brand-points">
+      <li>CHF &amp; EUR accounts with Swiss IBANs</li>
+      <li>Atomic, idempotent transfers</li>
+      <li>Immutable double-entry ledger</li>
+    </ul>
+    <p class="disclaimer">
+      Fictional demo bank. No real money, no real payments.
+    </p>
+  </section>
+
+  <section class="card login-card">
+    <h2>Welcome back</h2>
+    <p class="subtitle">Sign in to your Helvetia account</p>
+
+    @if (error()) {
+      <div class="error-banner">{{ error() }}</div>
+    }
+
+    <form (ngSubmit)="submit()">
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" type="email" name="email"
+               [(ngModel)]="email" required autocomplete="username" />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" type="password" name="password"
+               [(ngModel)]="password" required autocomplete="current-password" />
+      </div>
+      <button class="btn-primary submit" type="submit" [disabled]="loading()">
+        {{ loading() ? 'Signing in…' : 'Sign in' }}
+      </button>
+    </form>
+
+    <div class="demo">
+      <p>Try the demo</p>
+      <div class="demo-buttons">
+        <button class="btn-ghost" type="button" (click)="demoAnna()">
+          Anna
+        </button>
+        <button class="btn-ghost" type="button"
+                (click)="demoLogin('lukas.frei@example.ch', 'lukas-demo-2026')">
+          Lukas
+        </button>
+        <button class="btn-ghost" type="button"
+                (click)="demoLogin('admin@helvetia.example', 'admin-demo-2026')">
+          Admin
+        </button>
+      </div>
+    </div>
+  </section>
+</main>
