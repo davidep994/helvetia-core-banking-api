@@ -64,7 +64,7 @@ the problems financial software actually has to solve:
 - [x] Phase 3 — Idempotency and concurrency (parallel-transfer test)
 - [x] Phase 4 — JWT security, CUSTOMER/ADMIN roles, ownership checks
 - [x] Phase 5 — Online demo with seeded demo customers
-- [ ] Phase 6 — FX conversion, interest, standing orders, fraud rules
+- [x] Phase 6 — FX conversion, interest, standing orders, fraud rules
 - [ ] Phase 7 — Angular frontend
 - [ ] Phase 8 — Architecture diagram, design decisions (ADRs), integration tests
 

@@ -265,6 +265,38 @@ public class TransferService {
     }
 
     @Transactional(readOnly = true)
+    public String statementCsv(String iban) {
+        Account account = loadAccount(iban);
+        currentCustomer.requireOwnerOrAdmin(account);
+        StringBuilder csv = new StringBuilder();
+        csv.append("date,reference,type,direction,amount,currency,balance_after,description\n");
+        for (LedgerEntry entry : ledgerEntryRepository
+                .findByAccountIdOrderByCreatedAtAscIdAsc(account.getId())) {
+            Transfer transfer = entry.getTransfer();
+            csv.append(entry.getCreatedAt()).append(',')
+                    .append(transfer.getReference()).append(',')
+                    .append(transfer.getType()).append(',')
+                    .append(entry.getDirection()).append(',')
+                    .append(entry.getAmount().toPlainString()).append(',')
+                    .append(account.getCurrency()).append(',')
+                    .append(entry.getBalanceAfter().toPlainString()).append(',')
+                    .append(csvField(transfer.getDescription()))
+                    .append('\n');
+        }
+        return csv.toString();
+    }
+
+    private String csvField(String value) {
+        if (value == null) {
+            return "";
+        }
+        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
+            return '"' + value.replace("\"", "\"\"") + '"';
+        }
+        return value;
+    }
+
+    @Transactional(readOnly = true)
     public ReconciliationResponse reconciliation(String iban) {
         Account account = loadAccount(iban);
         currentCustomer.requireOwnerOrAdmin(account);
