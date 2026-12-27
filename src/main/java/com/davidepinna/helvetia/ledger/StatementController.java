@@ -10,9 +10,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Statements")
 @RestController
 @RequestMapping("/api/accounts")
+@Tag(name = "Statements")
 public class StatementController {
 
     private final TransferService transferService;
@@ -26,5 +26,10 @@ public class StatementController {
             @PathVariable String iban,
             @PageableDefault(size = 20) Pageable pageable) {
         return transferService.statement(iban, pageable);
+    }
+
+    @GetMapping("/{iban}/reconciliation")
+    public ReconciliationResponse reconciliation(@PathVariable String iban) {
+        return transferService.reconciliation(iban);
     }
 }

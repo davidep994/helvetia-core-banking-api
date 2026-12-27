@@ -6,18 +6,21 @@ import com.davidepinna.helvetia.account.AccountStatus;
 import com.davidepinna.helvetia.common.ApiException;
 import com.davidepinna.helvetia.ledger.LedgerEntry;
 import com.davidepinna.helvetia.ledger.LedgerEntryRepository;
+import com.davidepinna.helvetia.ledger.ReconciliationResponse;
 import com.davidepinna.helvetia.ledger.StatementEntryResponse;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TransferService {
@@ -27,51 +30,90 @@ public class TransferService {
     private final AccountRepository accountRepository;
     private final TransferRepository transferRepository;
     private final LedgerEntryRepository ledgerEntryRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     public TransferService(AccountRepository accountRepository,
                            TransferRepository transferRepository,
-                           LedgerEntryRepository ledgerEntryRepository) {
+                           LedgerEntryRepository ledgerEntryRepository,
+                           JdbcTemplate jdbcTemplate) {
         this.accountRepository = accountRepository;
         this.transferRepository = transferRepository;
         this.ledgerEntryRepository = ledgerEntryRepository;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Transactional
-    public TransferResponse deposit(DepositRequest request) {
-        Account account = loadAccount(request.iban());
-        requireCanReceive(account);
+    public TransferResult deposit(DepositRequest request, String idempotencyKey) {
+        String key = requireKey(idempotencyKey);
+        lockKey(key);
         BigDecimal amount = normalize(request.amount());
+        String description = normalizeDescription(request.description());
+
+        Optional<TransferResult> replay = replayIfPresent(key, TransferType.DEPOSIT,
+                null, normalizeIban(request.iban()), amount, description);
+        if (replay.isPresent()) {
+            return replay.get();
+        }
+
+        Account account = loadAccountForUpdate(request.iban());
+        requireCanReceive(account);
 
         account.credit(amount);
         Transfer transfer = transferRepository.save(
-                Transfer.deposit(account, amount, normalizeDescription(request.description())));
+                Transfer.deposit(account, amount, description, key));
         ledgerEntryRepository.save(
                 LedgerEntry.credit(account, transfer, amount, account.getBalance()));
-
-        return TransferResponse.from(transfer);
+        return TransferResult.created(TransferResponse.from(transfer));
     }
 
     @Transactional
-    public TransferResponse withdraw(WithdrawalRequest request) {
-        Account account = loadAccount(request.iban());
-        requireCanSend(account);
+    public TransferResult withdraw(WithdrawalRequest request, String idempotencyKey) {
+        String key = requireKey(idempotencyKey);
+        lockKey(key);
         BigDecimal amount = normalize(request.amount());
-        requireSufficientFunds(account, amount);
+        String description = normalizeDescription(request.description());
+
+        Optional<TransferResult> replay = replayIfPresent(key, TransferType.WITHDRAWAL,
+                normalizeIban(request.iban()), null, amount, description);
+        if (replay.isPresent()) {
+            return replay.get();
+        }
+
+        Account account = loadAccountForUpdate(request.iban());
+        requireCanSend(account);
+        requireFunds(account, amount);
         requireWithinDailyLimit(account, amount);
 
         account.debit(amount);
         Transfer transfer = transferRepository.save(
-                Transfer.withdrawal(account, amount, normalizeDescription(request.description())));
+                Transfer.withdrawal(account, amount, description, key));
         ledgerEntryRepository.save(
                 LedgerEntry.debit(account, transfer, amount, account.getBalance()));
-
-        return TransferResponse.from(transfer);
+        return TransferResult.created(TransferResponse.from(transfer));
     }
 
     @Transactional
-    public TransferResponse transfer(TransferRequest request) {
-        Account source = loadAccount(request.sourceIban());
-        Account destination = loadAccount(request.destinationIban());
+    public TransferResult transfer(TransferRequest request, String idempotencyKey) {
+        String key = requireKey(idempotencyKey);
+        lockKey(key);
+        BigDecimal amount = normalize(request.amount());
+        String description = normalizeDescription(request.description());
+
+        Optional<TransferResult> replay = replayIfPresent(key, TransferType.TRANSFER,
+                normalizeIban(request.sourceIban()), normalizeIban(request.destinationIban()),
+                amount, description);
+        if (replay.isPresent()) {
+            return replay.get();
+        }
+
+        String sourceIban = normalizeIban(request.sourceIban());
+        String destinationIban = normalizeIban(request.destinationIban());
+        Account first = loadAccountForUpdate(
+                sourceIban.compareTo(destinationIban) <= 0 ? sourceIban : destinationIban);
+        Account second = loadAccountForUpdate(
+                sourceIban.compareTo(destinationIban) <= 0 ? destinationIban : sourceIban);
+        Account source = first.getIban().equals(sourceIban) ? first : second;
+        Account destination = first.getIban().equals(destinationIban) ? first : second;
 
         if (source.getId().equals(destination.getId())) {
             throw ApiException.badRequest("SAME_ACCOUNT_TRANSFER",
@@ -81,23 +123,20 @@ public class TransferService {
         requireCanReceive(destination);
         if (source.getCurrency() != destination.getCurrency()) {
             throw ApiException.badRequest("CURRENCY_MISMATCH",
-                    "Transfers require matching currencies; use FX conversion instead");
+                    "Accounts have different currencies; use FX conversion instead");
         }
-        BigDecimal amount = normalize(request.amount());
-        requireSufficientFunds(source, amount);
+        requireFunds(source, amount);
         requireWithinDailyLimit(source, amount);
 
         source.debit(amount);
         destination.credit(amount);
         Transfer transfer = transferRepository.save(
-                Transfer.transfer(source, destination, amount,
-                        normalizeDescription(request.description())));
+                Transfer.transfer(source, destination, amount, description, key));
         ledgerEntryRepository.save(
                 LedgerEntry.debit(source, transfer, amount, source.getBalance()));
         ledgerEntryRepository.save(
                 LedgerEntry.credit(destination, transfer, amount, destination.getBalance()));
-
-        return TransferResponse.from(transfer);
+        return TransferResult.created(TransferResponse.from(transfer));
     }
 
     @Transactional(readOnly = true)
@@ -105,7 +144,7 @@ public class TransferService {
         return transferRepository.findByReference(reference)
                 .map(TransferResponse::from)
                 .orElseThrow(() -> ApiException.notFound("TRANSFER_NOT_FOUND",
-                        "No transfer found with reference " + reference));
+                        "Transfer " + reference + " does not exist"));
     }
 
     @Transactional(readOnly = true)
@@ -116,11 +155,81 @@ public class TransferService {
                 .map(StatementEntryResponse::from);
     }
 
+    @Transactional(readOnly = true)
+    public ReconciliationResponse reconciliation(String iban) {
+        Account account = loadAccount(iban);
+        BigDecimal ledgerBalance = ledgerEntryRepository
+                .sumAmountByAccountId(account.getId());
+        BigDecimal difference = account.getBalance().subtract(ledgerBalance);
+        return new ReconciliationResponse(
+                account.getIban(),
+                account.getCurrency(),
+                account.getBalance(),
+                ledgerBalance,
+                difference,
+                difference.signum() == 0);
+    }
+
+    private Optional<TransferResult> replayIfPresent(String key, TransferType type,
+                                                     String sourceIban, String destinationIban,
+                                                     BigDecimal amount, String description) {
+        return transferRepository.findByIdempotencyKey(key).map(existing -> {
+            boolean samePayload = existing.getType() == type
+                    && Objects.equals(ibanOf(existing.getSourceAccount()), sourceIban)
+                    && Objects.equals(ibanOf(existing.getDestinationAccount()), destinationIban)
+                    && existing.getAmount().compareTo(amount) == 0
+                    && Objects.equals(existing.getDescription(), description);
+            if (!samePayload) {
+                throw ApiException.conflict("IDEMPOTENCY_KEY_REUSED",
+                        "Idempotency-Key was already used with a different request");
+            }
+            return TransferResult.replayed(TransferResponse.from(existing));
+        });
+    }
+
+    private String ibanOf(Account account) {
+        return account == null ? null : account.getIban();
+    }
+
+    private String requireKey(String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw ApiException.badRequest("IDEMPOTENCY_KEY_REQUIRED",
+                    "Idempotency-Key header is required for money movements");
+        }
+        String key = idempotencyKey.trim();
+        if (key.length() > 100) {
+            throw ApiException.badRequest("IDEMPOTENCY_KEY_INVALID",
+                    "Idempotency-Key must be at most 100 characters");
+        }
+        return key;
+    }
+
+    private void lockKey(String key) {
+        // Serializes concurrent requests carrying the same key, so the second
+        // one waits, then finds the first transfer and replays its result.
+        jdbcTemplate.query(
+                "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+                ps -> ps.setString(1, key),
+                rs -> {
+                });
+    }
+
     private Account loadAccount(String iban) {
-        String normalized = iban.replace(" ", "").toUpperCase(Locale.ROOT);
+        String normalized = normalizeIban(iban);
         return accountRepository.findByIban(normalized)
                 .orElseThrow(() -> ApiException.notFound("ACCOUNT_NOT_FOUND",
-                        "No account found with IBAN " + normalized));
+                        "Account " + normalized + " does not exist"));
+    }
+
+    private Account loadAccountForUpdate(String iban) {
+        String normalized = normalizeIban(iban);
+        return accountRepository.findByIbanForUpdate(normalized)
+                .orElseThrow(() -> ApiException.notFound("ACCOUNT_NOT_FOUND",
+                        "Account " + normalized + " does not exist"));
+    }
+
+    private String normalizeIban(String iban) {
+        return iban.replace(" ", "").toUpperCase(Locale.ROOT);
     }
 
     private void requireCanSend(Account account) {
@@ -137,11 +246,11 @@ public class TransferService {
     private void requireCanReceive(Account account) {
         if (account.getStatus() == AccountStatus.CLOSED) {
             throw ApiException.conflict("ACCOUNT_CLOSED",
-                    "Account " + account.getIban() + " is closed and cannot receive money");
+                    "Account " + account.getIban() + " is closed");
         }
     }
 
-    private void requireSufficientFunds(Account account, BigDecimal amount) {
+    private void requireFunds(Account account, BigDecimal amount) {
         if (account.getBalance().compareTo(amount) < 0) {
             throw ApiException.conflict("INSUFFICIENT_FUNDS",
                     "Insufficient funds: balance is " + account.getBalance()
@@ -153,12 +262,11 @@ public class TransferService {
         LocalDate today = LocalDate.now(BANK_ZONE);
         Instant from = today.atStartOfDay(BANK_ZONE).toInstant();
         Instant to = today.plusDays(1).atStartOfDay(BANK_ZONE).toInstant();
-        BigDecimal alreadySent = transferRepository
-                .sumOutgoingBetween(account.getId(), from, to);
+        BigDecimal alreadySent = transferRepository.sumOutgoingBetween(account.getId(), from, to);
         if (alreadySent.add(amount).compareTo(account.getDailyLimit()) > 0) {
             throw ApiException.conflict("DAILY_LIMIT_EXCEEDED",
                     "Daily limit of " + account.getDailyLimit() + " " + account.getCurrency()
-                            + " would be exceeded; already sent today: " + alreadySent);
+                            + " exceeded; already sent today: " + alreadySent);
         }
     }
 

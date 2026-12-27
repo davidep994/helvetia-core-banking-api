@@ -1,5 +1,13 @@
 package com.davidepinna.helvetia.transfer;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import com.davidepinna.helvetia.account.Account;
 import com.davidepinna.helvetia.account.AccountRepository;
 import com.davidepinna.helvetia.account.AccountType;
@@ -9,28 +17,19 @@ import com.davidepinna.helvetia.customer.Customer;
 import com.davidepinna.helvetia.ledger.LedgerDirection;
 import com.davidepinna.helvetia.ledger.LedgerEntry;
 import com.davidepinna.helvetia.ledger.LedgerEntryRepository;
+import java.lang.reflect.Field;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.quality.Strictness;
 import org.mockito.junit.jupiter.MockitoSettings;
-
-import java.lang.reflect.Field;
-import java.math.BigDecimal;
-import java.util.List;
-import java.util.Optional;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import org.mockito.quality.Strictness;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -48,38 +47,43 @@ class TransferServiceTest {
     @Mock
     private LedgerEntryRepository ledgerEntryRepository;
 
+    @Mock
+    private JdbcTemplate jdbcTemplate;
+
     @InjectMocks
     private TransferService transferService;
 
     @Test
     void depositCreditsAccountAndWritesLedgerEntry() {
         Account anna = account(1L, ANNA_IBAN, Currency.CHF, "0.00");
-        when(accountRepository.findByIban(ANNA_IBAN)).thenReturn(Optional.of(anna));
-        when(transferRepository.save(any(Transfer.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(accountRepository.findByIbanForUpdate(ANNA_IBAN)).thenReturn(Optional.of(anna));
+        when(transferRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        TransferResponse response = transferService.deposit(
-                new DepositRequest(ANNA_IBAN, new BigDecimal("5000.00"), "Salary December"));
+        TransferResult result = transferService.deposit(
+                new DepositRequest(ANNA_IBAN, new BigDecimal("5000.00"), "Salary December"),
+                "key-deposit-1");
 
-        assertEquals(TransferType.DEPOSIT, response.type());
-        assertEquals(new BigDecimal("5000.00"), anna.getBalance());
+        assertThat(result.replayed()).isFalse();
+        assertThat(anna.getBalance()).isEqualByComparingTo("5000.00");
         ArgumentCaptor<LedgerEntry> captor = ArgumentCaptor.forClass(LedgerEntry.class);
         verify(ledgerEntryRepository).save(captor.capture());
-        assertEquals(LedgerDirection.CREDIT, captor.getValue().getDirection());
-        assertEquals(new BigDecimal("5000.00"), captor.getValue().getAmount());
-        assertEquals(new BigDecimal("5000.00"), captor.getValue().getBalanceAfter());
+        assertThat(captor.getValue().getDirection()).isEqualTo(LedgerDirection.CREDIT);
+        assertThat(captor.getValue().getAmount()).isEqualByComparingTo("5000.00");
+        assertThat(captor.getValue().getBalanceAfter()).isEqualByComparingTo("5000.00");
     }
 
     @Test
     void withdrawalWithInsufficientFundsIsRejected() {
         Account anna = account(1L, ANNA_IBAN, Currency.CHF, "3800.00");
-        when(accountRepository.findByIban(ANNA_IBAN)).thenReturn(Optional.of(anna));
+        when(accountRepository.findByIbanForUpdate(ANNA_IBAN)).thenReturn(Optional.of(anna));
 
-        ApiException ex = assertThrows(ApiException.class, () -> transferService.withdraw(
-                new WithdrawalRequest(ANNA_IBAN, new BigDecimal("9999.00"), "ATM withdrawal")));
+        assertThatThrownBy(() -> transferService.withdraw(
+                new WithdrawalRequest(ANNA_IBAN, new BigDecimal("9999.00"), "ATM withdrawal"),
+                "key-withdrawal-1"))
+                .isInstanceOf(ApiException.class)
+                .extracting("code").isEqualTo("INSUFFICIENT_FUNDS");
 
-        assertEquals("INSUFFICIENT_FUNDS", ex.getCode());
-        assertEquals(new BigDecimal("3800.00"), anna.getBalance());
+        assertThat(anna.getBalance()).isEqualByComparingTo("3800.00");
         verify(transferRepository, never()).save(any());
         verify(ledgerEntryRepository, never()).save(any());
     }
@@ -88,58 +92,65 @@ class TransferServiceTest {
     void transferMovesMoneyAndWritesTwoLedgerEntriesSummingToZero() {
         Account anna = account(1L, ANNA_IBAN, Currency.CHF, "5000.00");
         Account lukas = account(2L, LUKAS_IBAN, Currency.CHF, "0.00");
-        when(accountRepository.findByIban(ANNA_IBAN)).thenReturn(Optional.of(anna));
-        when(accountRepository.findByIban(LUKAS_IBAN)).thenReturn(Optional.of(lukas));
-        when(transferRepository.sumOutgoingBetween(eq(1L), any(), any()))
+        when(accountRepository.findByIbanForUpdate(ANNA_IBAN)).thenReturn(Optional.of(anna));
+        when(accountRepository.findByIbanForUpdate(LUKAS_IBAN)).thenReturn(Optional.of(lukas));
+        when(transferRepository.sumOutgoingBetween(any(), any(), any()))
                 .thenReturn(BigDecimal.ZERO);
-        when(transferRepository.save(any(Transfer.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(transferRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        TransferResponse response = transferService.transfer(new TransferRequest(
-                ANNA_IBAN, LUKAS_IBAN, new BigDecimal("1200.00"), "Rent share January"));
+        TransferResult result = transferService.transfer(
+                new TransferRequest(ANNA_IBAN, LUKAS_IBAN,
+                        new BigDecimal("1200.00"), "Rent share January"),
+                "key-transfer-1");
 
-        assertEquals(TransferType.TRANSFER, response.type());
-        assertEquals(new BigDecimal("3800.00"), anna.getBalance());
-        assertEquals(new BigDecimal("1200.00"), lukas.getBalance());
+        assertThat(result.replayed()).isFalse();
+        assertThat(anna.getBalance()).isEqualByComparingTo("3800.00");
+        assertThat(lukas.getBalance()).isEqualByComparingTo("1200.00");
+
         ArgumentCaptor<LedgerEntry> captor = ArgumentCaptor.forClass(LedgerEntry.class);
         verify(ledgerEntryRepository, times(2)).save(captor.capture());
         List<LedgerEntry> entries = captor.getAllValues();
-        assertEquals(new BigDecimal("-1200.00"), entries.get(0).getAmount());
-        assertEquals(new BigDecimal("1200.00"), entries.get(1).getAmount());
-        assertEquals(0, entries.get(0).getAmount().add(entries.get(1).getAmount())
-                .compareTo(BigDecimal.ZERO));
+        assertThat(entries.get(0).getAmount()).isEqualByComparingTo("-1200.00");
+        assertThat(entries.get(1).getAmount()).isEqualByComparingTo("1200.00");
+        assertThat(entries.get(0).getAmount().add(entries.get(1).getAmount()))
+                .isEqualByComparingTo("0.00");
     }
 
     @Test
     void transferExceedingDailyLimitIsRejected() {
         Account anna = account(1L, ANNA_IBAN, Currency.CHF, "20000.00");
         Account lukas = account(2L, LUKAS_IBAN, Currency.CHF, "0.00");
-        when(accountRepository.findByIban(ANNA_IBAN)).thenReturn(Optional.of(anna));
-        when(accountRepository.findByIban(LUKAS_IBAN)).thenReturn(Optional.of(lukas));
-        when(transferRepository.sumOutgoingBetween(eq(1L), any(), any()))
+        when(accountRepository.findByIbanForUpdate(ANNA_IBAN)).thenReturn(Optional.of(anna));
+        when(accountRepository.findByIbanForUpdate(LUKAS_IBAN)).thenReturn(Optional.of(lukas));
+        when(transferRepository.sumOutgoingBetween(any(), any(), any()))
                 .thenReturn(new BigDecimal("9500.00"));
 
-        ApiException ex = assertThrows(ApiException.class, () -> transferService.transfer(
+        assertThatThrownBy(() -> transferService.transfer(
                 new TransferRequest(ANNA_IBAN, LUKAS_IBAN,
-                        new BigDecimal("1000.00"), "Too much today")));
+                        new BigDecimal("1000.00"), null),
+                "key-transfer-2"))
+                .isInstanceOf(ApiException.class)
+                .extracting("code").isEqualTo("DAILY_LIMIT_EXCEEDED");
 
-        assertEquals("DAILY_LIMIT_EXCEEDED", ex.getCode());
-        assertEquals(new BigDecimal("20000.00"), anna.getBalance());
+        assertThat(anna.getBalance()).isEqualByComparingTo("20000.00");
         verify(ledgerEntryRepository, never()).save(any());
     }
 
     @Test
     void transferBetweenDifferentCurrenciesIsRejected() {
         Account anna = account(1L, ANNA_IBAN, Currency.CHF, "5000.00");
-        Account lukasEur = account(2L, LUKAS_IBAN, Currency.EUR, "0.00");
-        when(accountRepository.findByIban(ANNA_IBAN)).thenReturn(Optional.of(anna));
-        when(accountRepository.findByIban(LUKAS_IBAN)).thenReturn(Optional.of(lukasEur));
+        Account euro = account(3L, "CH9309999999999999999", Currency.EUR, "0.00");
+        when(accountRepository.findByIbanForUpdate(ANNA_IBAN)).thenReturn(Optional.of(anna));
+        when(accountRepository.findByIbanForUpdate(euro.getIban()))
+                .thenReturn(Optional.of(euro));
 
-        ApiException ex = assertThrows(ApiException.class, () -> transferService.transfer(
-                new TransferRequest(ANNA_IBAN, LUKAS_IBAN,
-                        new BigDecimal("100.00"), "Wrong currency")));
+        assertThatThrownBy(() -> transferService.transfer(
+                new TransferRequest(ANNA_IBAN, euro.getIban(),
+                        new BigDecimal("100.00"), null),
+                "key-transfer-3"))
+                .isInstanceOf(ApiException.class)
+                .extracting("code").isEqualTo("CURRENCY_MISMATCH");
 
-        assertEquals("CURRENCY_MISMATCH", ex.getCode());
         verify(ledgerEntryRepository, never()).save(any());
     }
 
@@ -148,38 +159,94 @@ class TransferServiceTest {
         Account anna = account(1L, ANNA_IBAN, Currency.CHF, "5000.00");
         anna.freeze();
         Account lukas = account(2L, LUKAS_IBAN, Currency.CHF, "0.00");
-        when(accountRepository.findByIban(ANNA_IBAN)).thenReturn(Optional.of(anna));
-        when(accountRepository.findByIban(LUKAS_IBAN)).thenReturn(Optional.of(lukas));
+        when(accountRepository.findByIbanForUpdate(ANNA_IBAN)).thenReturn(Optional.of(anna));
+        when(accountRepository.findByIbanForUpdate(LUKAS_IBAN)).thenReturn(Optional.of(lukas));
 
-        ApiException ex = assertThrows(ApiException.class, () -> transferService.transfer(
+        assertThatThrownBy(() -> transferService.transfer(
                 new TransferRequest(ANNA_IBAN, LUKAS_IBAN,
-                        new BigDecimal("100.00"), "Frozen")));
+                        new BigDecimal("100.00"), null),
+                "key-transfer-4"))
+                .isInstanceOf(ApiException.class)
+                .extracting("code").isEqualTo("ACCOUNT_FROZEN");
 
-        assertEquals("ACCOUNT_FROZEN", ex.getCode());
         verify(ledgerEntryRepository, never()).save(any());
     }
 
     @Test
     void transferToSameAccountIsRejected() {
         Account anna = account(1L, ANNA_IBAN, Currency.CHF, "5000.00");
-        when(accountRepository.findByIban(ANNA_IBAN)).thenReturn(Optional.of(anna));
+        when(accountRepository.findByIbanForUpdate(ANNA_IBAN)).thenReturn(Optional.of(anna));
 
-        ApiException ex = assertThrows(ApiException.class, () -> transferService.transfer(
+        assertThatThrownBy(() -> transferService.transfer(
                 new TransferRequest(ANNA_IBAN, ANNA_IBAN,
-                        new BigDecimal("100.00"), "To myself")));
+                        new BigDecimal("100.00"), null),
+                "key-transfer-5"))
+                .isInstanceOf(ApiException.class)
+                .extracting("code").isEqualTo("SAME_ACCOUNT_TRANSFER");
 
-        assertEquals("SAME_ACCOUNT_TRANSFER", ex.getCode());
         verify(ledgerEntryRepository, never()).save(any());
     }
 
-    private Account account(Long id, String iban, Currency currency, String initialBalance) {
-        Customer customer = new Customer("Test", "Customer",
-                "test" + id + "@example.ch", "hashed-password");
+    @Test
+    void sameKeyAndSamePayloadReplaysOriginalResult() {
+        Account anna = account(1L, ANNA_IBAN, Currency.CHF, "3800.00");
+        Account lukas = account(2L, LUKAS_IBAN, Currency.CHF, "1200.00");
+        Transfer existing = Transfer.transfer(anna, lukas,
+                new BigDecimal("1200.00"), "Rent share January", "key-replay");
+        when(transferRepository.findByIdempotencyKey("key-replay"))
+                .thenReturn(Optional.of(existing));
+
+        TransferResult result = transferService.transfer(
+                new TransferRequest(ANNA_IBAN, LUKAS_IBAN,
+                        new BigDecimal("1200.00"), "Rent share January"),
+                "key-replay");
+
+        assertThat(result.replayed()).isTrue();
+        assertThat(result.transfer().reference()).isEqualTo(existing.getReference());
+        assertThat(anna.getBalance()).isEqualByComparingTo("3800.00");
+        assertThat(lukas.getBalance()).isEqualByComparingTo("1200.00");
+        verify(transferRepository, never()).save(any());
+        verify(ledgerEntryRepository, never()).save(any());
+    }
+
+    @Test
+    void sameKeyWithDifferentPayloadIsRejected() {
+        Account anna = account(1L, ANNA_IBAN, Currency.CHF, "3800.00");
+        Account lukas = account(2L, LUKAS_IBAN, Currency.CHF, "1200.00");
+        Transfer existing = Transfer.transfer(anna, lukas,
+                new BigDecimal("1200.00"), "Rent share January", "key-reused");
+        when(transferRepository.findByIdempotencyKey("key-reused"))
+                .thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> transferService.transfer(
+                new TransferRequest(ANNA_IBAN, LUKAS_IBAN,
+                        new BigDecimal("999.00"), "Rent share January"),
+                "key-reused"))
+                .isInstanceOf(ApiException.class)
+                .extracting("code").isEqualTo("IDEMPOTENCY_KEY_REUSED");
+
+        verify(ledgerEntryRepository, never()).save(any());
+    }
+
+    @Test
+    void missingIdempotencyKeyIsRejected() {
+        assertThatThrownBy(() -> transferService.deposit(
+                new DepositRequest(ANNA_IBAN, new BigDecimal("100.00"), null),
+                null))
+                .isInstanceOf(ApiException.class)
+                .extracting("code").isEqualTo("IDEMPOTENCY_KEY_REQUIRED");
+
+        verify(ledgerEntryRepository, never()).save(any());
+    }
+
+    private Account account(Long id, String iban, Currency currency, String balance) {
+        Customer customer = new Customer("Anna", "Muster",
+                "anna.muster@example.ch", "hash");
         Account account = new Account(customer, iban, currency, AccountType.CURRENT);
         setId(account, id);
-        BigDecimal balance = new BigDecimal(initialBalance);
-        if (balance.signum() > 0) {
-            account.credit(balance);
+        BigDecimal initial = new BigDecimal(balance);
+        if (initial.signum() > 0) {
+            account.credit(initial);
         }
         return account;
     }

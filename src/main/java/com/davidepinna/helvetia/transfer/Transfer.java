@@ -13,7 +13,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -28,6 +27,9 @@ public class Transfer {
 
     @Column(nullable = false, unique = true, length = 36)
     private String reference;
+
+    @Column(name = "idempotency_key", length = 100)
+    private String idempotencyKey;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -55,16 +57,17 @@ public class Transfer {
     @Column(length = 140)
     private String description;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
     protected Transfer() {
-        // required by JPA
+        // JPA
     }
 
     private Transfer(TransferType type, Account sourceAccount, Account destinationAccount,
-                     BigDecimal amount, Currency currency, String description) {
+                     BigDecimal amount, Currency currency, String description, String idempotencyKey) {
         this.reference = UUID.randomUUID().toString();
+        this.idempotencyKey = idempotencyKey;
         this.type = type;
         this.status = TransferStatus.COMPLETED;
         this.sourceAccount = sourceAccount;
@@ -75,20 +78,22 @@ public class Transfer {
         this.createdAt = Instant.now();
     }
 
-    public static Transfer deposit(Account destination, BigDecimal amount, String description) {
-        return new Transfer(TransferType.DEPOSIT, null, destination,
-                amount, destination.getCurrency(), description);
+    public static Transfer deposit(Account destination, BigDecimal amount, String description,
+                                   String idempotencyKey) {
+        return new Transfer(TransferType.DEPOSIT, null, destination, amount,
+                destination.getCurrency(), description, idempotencyKey);
     }
 
-    public static Transfer withdrawal(Account source, BigDecimal amount, String description) {
-        return new Transfer(TransferType.WITHDRAWAL, source, null,
-                amount, source.getCurrency(), description);
+    public static Transfer withdrawal(Account source, BigDecimal amount, String description,
+                                      String idempotencyKey) {
+        return new Transfer(TransferType.WITHDRAWAL, source, null, amount,
+                source.getCurrency(), description, idempotencyKey);
     }
 
-    public static Transfer transfer(Account source, Account destination,
-                                    BigDecimal amount, String description) {
-        return new Transfer(TransferType.TRANSFER, source, destination,
-                amount, source.getCurrency(), description);
+    public static Transfer transfer(Account source, Account destination, BigDecimal amount,
+                                    String description, String idempotencyKey) {
+        return new Transfer(TransferType.TRANSFER, source, destination, amount,
+                source.getCurrency(), description, idempotencyKey);
     }
 
     public Long getId() {
@@ -97,6 +102,10 @@ public class Transfer {
 
     public String getReference() {
         return reference;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
     }
 
     public TransferType getType() {
