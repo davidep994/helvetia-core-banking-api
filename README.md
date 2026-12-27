@@ -9,7 +9,7 @@
 The API is deployed and publicly reachable:
 
 - **API:** https://api.davidepinna.dev
-- **Swagger UI:** https://api.davidepinna.dev/swagger-ui.html
+- **Swagger UI:** https://api.davidepinna.dev/swagger-ui/index.html
 - **Health:** https://api.davidepinna.dev/actuator/health
 
 Demo accounts (fictional data, seeded automatically):
@@ -114,11 +114,6 @@ a project of this size.
 - [x] Phase 6 — FX conversion, interest, standing orders, fraud rules
 - [x] Phase 7 — Angular frontend
 - [ ] Phase 8 — Architecture diagram, design decisions (ADRs), integration tests
-
-## Design decisions
-
-Key decisions are documented in `docs/adr/` as the project grows, starting with
-why this is a modular monolith and not microservices.
 
 ## Design decisions
 

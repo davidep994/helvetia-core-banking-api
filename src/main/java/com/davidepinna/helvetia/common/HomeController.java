@@ -13,7 +13,7 @@ public class HomeController {
                 "name", "Helvetia Core Banking API",
                 "description", "Fictional Swiss core banking API: CHF/EUR accounts, "
                         + "atomic idempotent transfers, immutable double-entry ledger.",
-                "documentation", "/swagger-ui.html",
+                "documentation", "/swagger-ui/index.html",
                 "health", "/actuator/health",
                 "demoLogin", "anna.muster@example.ch / anna-demo-2026");
     }
