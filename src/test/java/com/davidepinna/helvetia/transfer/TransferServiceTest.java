@@ -14,6 +14,7 @@ import com.davidepinna.helvetia.account.AccountType;
 import com.davidepinna.helvetia.common.ApiException;
 import com.davidepinna.helvetia.common.Currency;
 import com.davidepinna.helvetia.customer.Customer;
+import com.davidepinna.helvetia.fraud.FraudService;
 import com.davidepinna.helvetia.ledger.LedgerDirection;
 import com.davidepinna.helvetia.ledger.LedgerEntry;
 import com.davidepinna.helvetia.ledger.LedgerEntryRepository;
@@ -59,6 +60,9 @@ class TransferServiceTest {
 
     @Mock
     private ExchangeRateRepository exchangeRateRepository;
+
+    @Mock
+    private FraudService fraudService;
 
     @InjectMocks
     private TransferService transferService;

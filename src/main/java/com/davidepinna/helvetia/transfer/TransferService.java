@@ -5,6 +5,7 @@ import com.davidepinna.helvetia.account.AccountRepository;
 import com.davidepinna.helvetia.account.AccountStatus;
 import com.davidepinna.helvetia.auth.CurrentCustomer;
 import com.davidepinna.helvetia.common.ApiException;
+import com.davidepinna.helvetia.fraud.FraudService;
 import com.davidepinna.helvetia.fx.ExchangeRateRepository;
 import com.davidepinna.helvetia.fx.FxConversionRequest;
 import com.davidepinna.helvetia.ledger.LedgerEntry;
@@ -36,18 +37,22 @@ public class TransferService {
     private final JdbcTemplate jdbcTemplate;
     private final CurrentCustomer currentCustomer;
     private final ExchangeRateRepository exchangeRateRepository;
+    private final FraudService fraudService;
 
     public TransferService(AccountRepository accountRepository,
                            TransferRepository transferRepository,
                            LedgerEntryRepository ledgerEntryRepository,
                            JdbcTemplate jdbcTemplate,
-                           CurrentCustomer currentCustomer, ExchangeRateRepository exchangeRateRepository) {
+                           CurrentCustomer currentCustomer,
+                           ExchangeRateRepository exchangeRateRepository,
+                           FraudService fraudService) {
         this.accountRepository = accountRepository;
         this.transferRepository = transferRepository;
         this.ledgerEntryRepository = ledgerEntryRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.currentCustomer = currentCustomer;
         this.exchangeRateRepository = exchangeRateRepository;
+        this.fraudService = fraudService;
     }
 
     @Transactional
@@ -92,6 +97,7 @@ public class TransferService {
         requireCanSend(account);
         requireFunds(account, amount);
         requireWithinDailyLimit(account, amount);
+        fraudService.checkOutgoing(account, amount);
 
         account.debit(amount);
         Transfer transfer = transferRepository.save(
@@ -149,6 +155,7 @@ public class TransferService {
         }
         requireFunds(source, amount);
         requireWithinDailyLimit(source, amount);
+        fraudService.checkOutgoing(source, amount);
 
         source.debit(amount);
         destination.credit(amount);
@@ -212,6 +219,7 @@ public class TransferService {
 
         requireFunds(source, totalDebit);
         requireWithinDailyLimit(source, totalDebit);
+        fraudService.checkOutgoing(source, totalDebit);
 
         source.debit(amount);
         BigDecimal balanceAfterAmount = source.getBalance();

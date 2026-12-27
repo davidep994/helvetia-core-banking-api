@@ -28,8 +28,13 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.test.context.TestPropertySource;
 
 @SpringBootTest
+@TestPropertySource(properties = {
+        "fraud.single-amount-threshold=1000000",
+        "fraud.velocity-max-transfers=1000"
+})
 class TransferConcurrencyTest {
 
     @Autowired

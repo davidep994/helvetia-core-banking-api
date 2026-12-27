@@ -24,4 +24,6 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
     BigDecimal sumOutgoingBetween(@Param("accountId") Long accountId,
                                   @Param("from") Instant from,
                                   @Param("to") Instant to);
+
+    long countBySourceAccountIdAndCreatedAtAfter(Long sourceAccountId, Instant after);
 }
