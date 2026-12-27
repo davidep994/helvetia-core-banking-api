@@ -103,6 +103,16 @@ public class TransferService {
 
     @Transactional
     public TransferResult transfer(TransferRequest request, String idempotencyKey) {
+        return executeTransfer(request, idempotencyKey, true);
+    }
+
+    @Transactional
+    public TransferResult transferInternal(TransferRequest request, String idempotencyKey) {
+        return executeTransfer(request, idempotencyKey, false);
+    }
+
+    private TransferResult executeTransfer(TransferRequest request, String idempotencyKey,
+                                           boolean requireOwnership) {
         String key = requireKey(idempotencyKey);
         lockKey(key);
         BigDecimal amount = normalize(request.amount());
@@ -124,7 +134,9 @@ public class TransferService {
         Account source = first.getIban().equals(sourceIban) ? first : second;
         Account destination = first.getIban().equals(destinationIban) ? first : second;
 
-        currentCustomer.requireOwner(source);
+        if (requireOwnership) {
+            currentCustomer.requireOwner(source);
+        }
         if (source.getId().equals(destination.getId())) {
             throw ApiException.badRequest("SAME_ACCOUNT_TRANSFER",
                     "Source and destination accounts must be different");
