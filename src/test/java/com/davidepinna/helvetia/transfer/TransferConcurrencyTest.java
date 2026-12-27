@@ -2,6 +2,7 @@ package com.davidepinna.helvetia.transfer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.davidepinna.helvetia.TestcontainersConfiguration;
 import com.davidepinna.helvetia.account.Account;
 import com.davidepinna.helvetia.account.AccountRepository;
 import com.davidepinna.helvetia.account.AccountType;
@@ -24,12 +25,14 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.context.TestPropertySource;
 
+@Import(TestcontainersConfiguration.class)
 @SpringBootTest
 @TestPropertySource(properties = {
         "fraud.single-amount-threshold=1000000",

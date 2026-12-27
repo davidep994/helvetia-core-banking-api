@@ -2,6 +2,7 @@ package com.davidepinna.helvetia.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.davidepinna.helvetia.TestcontainersConfiguration;
 import com.davidepinna.helvetia.account.Account;
 import com.davidepinna.helvetia.account.AccountRepository;
 import com.davidepinna.helvetia.account.AccountType;
@@ -9,6 +10,7 @@ import com.davidepinna.helvetia.account.IbanGenerator;
 import com.davidepinna.helvetia.common.Currency;
 import com.davidepinna.helvetia.customer.Customer;
 import com.davidepinna.helvetia.customer.CustomerRepository;
+import org.springframework.context.annotation.Import;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import java.net.URI;
@@ -23,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+@Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class SecurityIntegrationTest {
 

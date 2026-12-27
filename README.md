@@ -1,6 +1,8 @@
 # Helvetia Core Banking API
 
-[![CI](https://github.com/davidep994/helvetia-core-banking-api/actions/workflows/ci.yml/badge.svg)](https://github.com/davidep994/helvetia-core-banking-api/actions/workflows/ci.yml)
+![CI](https://github.com/davidep994/helvetia-core-banking-api/actions/workflows/ci.yml/badge.svg)
+![Coverage](.github/badges/jacoco.svg)
+![Branches](.github/badges/branches.svg)
 
 ## Live demo
 
@@ -57,7 +59,7 @@ the problems financial software actually has to solve:
 
 - Java 21, Spring Boot, Spring Web, Spring Data JPA, Spring Security
 - PostgreSQL with Flyway migrations
-- JUnit 5, Mockito, integration and concurrency tests against real PostgreSQL
+- JUnit 5, Mockito, Testcontainers integration and concurrency tests against real PostgreSQL, JaCoCo coverage
 - Docker and Docker Compose
 - GitHub Actions CI
 - Angular frontend with JWT session handling
@@ -113,7 +115,7 @@ a project of this size.
 - [x] Phase 5 — Online demo with seeded demo customers
 - [x] Phase 6 — FX conversion, interest, standing orders, fraud rules
 - [x] Phase 7 — Angular frontend
-- [ ] Phase 8 — Architecture diagram, design decisions (ADRs), integration tests
+- [x] Phase 8 — Architecture diagram, design decisions (ADRs), integration tests
 
 ## Design decisions
 
