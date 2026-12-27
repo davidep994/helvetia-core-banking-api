@@ -96,7 +96,7 @@ flowchart LR
     Admin --> Accounts
 
     Backend --> DB[("PostgreSQL<br/>Flyway migrations")]
-    CI["GitHub Actions CI"] --> Tests["31 tests<br/>unit, integration, concurrency"]
+    CI["GitHub Actions CI"] --> Tests["32 tests<br/>unit, integration, concurrency"]
     Tests --> DB
 ```
 
