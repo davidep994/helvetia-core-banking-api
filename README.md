@@ -4,13 +4,13 @@
 
 ## Live demo
 
-- **Web app:** https://helvetia-digital-banking.onrender.com
+- **Web app:** https://helvetia.davidepinna.dev
 
 The API is deployed and publicly reachable:
 
-- **API:** https://helvetia-core-banking-api.onrender.com
-- **Swagger UI:** https://helvetia-core-banking-api.onrender.com/swagger-ui.html
-- **Health:** https://helvetia-core-banking-api.onrender.com/actuator/health
+- **API:** https://api.davidepinna.dev
+- **Swagger UI:** https://api.davidepinna.dev/swagger-ui.html
+- **Health:** https://api.davidepinna.dev/actuator/health
 
 Demo accounts (fictional data, seeded automatically):
 
@@ -79,3 +79,5 @@ why this is a modular monolith and not microservices.
 
 Davide Pinna — Zürich, Switzerland.
 Java developer in the making, hospitality professional by background.
+
+Website: https://davidepinna.dev

@@ -8,7 +8,7 @@ import {
 
 const API_BASE = window.location.hostname === 'localhost'
   ? 'http://localhost:8081'
-  : 'https://helvetia-core-banking-api.onrender.com';
+  : 'https://api.davidepinna.dev';
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
